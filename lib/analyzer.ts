@@ -66,7 +66,12 @@ export async function analyzeStore(scraped: ScrapedData, speed: PageSpeedResult)
     throw new Error("GEMINI_API_KEY is not configured.");
   }
 
-  const ai = new GoogleGenAI({ apiKey });
+  const ai = new GoogleGenAI({
+    apiKey,
+    httpOptions: {
+      apiVersion: process.env.GEMINI_API_VERSION?.trim() || "v1beta",
+    },
+  });
   const modelName = process.env.GEMINI_MODEL?.trim() || DEFAULT_MODEL;
   const thinkingLevel = resolveThinkingLevel(process.env.GEMINI_THINKING_LEVEL);
 

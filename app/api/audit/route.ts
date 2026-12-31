@@ -25,10 +25,17 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ success: true, data: result });
   } catch (e: unknown) {
     console.error("Audit error:", e);
-    const message = e instanceof Error ? e.message : "";
-    const isConfigError = message.includes("GEMINI_API_KEY");
+    const err = e as { status?: number; code?: string | number; message?: string };
+    const rawMsg = typeof err?.message === "string" ? err.message : "";
+    if (rawMsg.includes("GEMINI_API_KEY")) {
+      return NextResponse.json({ error: "Server is missing Gemini API configuration." }, { status: 500 });
+    }
+    const statusLabel = err?.status ? ` (HTTP ${err.status})` : "";
+    const safeMsg = rawMsg
+      .replace(/AIza[0-9A-Za-z_-]+/g, "[REDACTED]")
+      .slice(0, 220);
     return NextResponse.json(
-      { error: isConfigError ? "Server is missing Gemini API configuration." : "Audit failed. Please try again." },
+      { error: safeMsg ? `Audit failed${statusLabel}: ${safeMsg}` : `Audit failed${statusLabel}. Please try again.` },
       { status: 500 }
     );
   }
