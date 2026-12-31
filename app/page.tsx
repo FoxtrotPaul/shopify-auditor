@@ -248,7 +248,7 @@ export default function Home() {
     let si=0; setStep(steps[0]);
     const iv=setInterval(()=>{si=Math.min(si+1,steps.length-1);setStep(steps[si]);},4000);
     try {
-      const res=await fetch("/api/audit",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({url:trimmed})});
+      const res=await fetch("/api/audit",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({url:trimmed}),signal:AbortSignal.timeout(55000)});
       const text=await res.text();
       let data: { error?: string; data?: AuditResult } | null = null;
       try { data = JSON.parse(text); } catch { /* non-JSON response such as Vercel 504 */ }
@@ -258,7 +258,14 @@ export default function Home() {
         throw new Error(data?.error||`Server error (HTTP ${res.status})`);
       }
       setResult(data.data);
-    } catch(e: unknown) { clearInterval(iv); setError(e instanceof Error ? e.message : "Audit failed"); }
+    } catch(e: unknown) {
+      clearInterval(iv);
+      if (e instanceof Error && (e.name === "TimeoutError" || e.name === "AbortError")) {
+        setError("The audit timed out after 55 seconds. Please try again.");
+      } else {
+        setError(e instanceof Error ? e.message : "Audit failed");
+      }
+    }
     finally { setLoading(false); setStep(""); }
   };
 

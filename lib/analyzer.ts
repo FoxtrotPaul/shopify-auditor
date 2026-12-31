@@ -2,7 +2,8 @@ import { GoogleGenAI, ThinkingLevel } from "@google/genai";
 import type { ScrapedData } from "./scraper";
 import type { PageSpeedResult } from "./pagespeed";
 
-const DEFAULT_MODEL = "gemini-4-hydrogen";
+const DEFAULT_MODEL = "gemini-3.8-flash";
+const GEMINI_TIMEOUT_MS = 38000;
 
 function resolveThinkingLevel(value?: string): ThinkingLevel {
   switch (value?.trim().toUpperCase()) {
@@ -390,17 +391,33 @@ Produce a detailed, crisp professional audit (keep each detail/impact/fix concis
   "competitiveGaps": "<2-3 sentences. What are their top competitors in this space almost certainly doing that this store isn't? Make it specific to their niche/product category.>"
 }`;
 
-  const response = await ai.models.generateContent({
-    model: modelName,
-    contents: prompt,
-    config: {
-      responseMimeType: "application/json",
-      maxOutputTokens: 8192,
-      thinkingConfig: {
-        thinkingLevel,
-      },
-    },
+  let timeoutId: ReturnType<typeof setTimeout> | undefined;
+  const timeoutPromise = new Promise<never>((_, reject) => {
+    timeoutId = setTimeout(
+      () => reject(new Error(`Gemini (${modelName}) timed out after ${GEMINI_TIMEOUT_MS / 1000}s.`)),
+      GEMINI_TIMEOUT_MS
+    );
   });
+
+  let response;
+  try {
+    response = await Promise.race([
+      ai.models.generateContent({
+        model: modelName,
+        contents: prompt,
+        config: {
+          responseMimeType: "application/json",
+          maxOutputTokens: 16384,
+          thinkingConfig: {
+            thinkingLevel,
+          },
+        },
+      }),
+      timeoutPromise,
+    ]);
+  } finally {
+    if (timeoutId) clearTimeout(timeoutId);
+  }
 
   const raw = response.text?.trim();
   if (!raw) throw new Error("Gemini returned an empty response.");
