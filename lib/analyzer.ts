@@ -2,8 +2,33 @@ import { GoogleGenAI, ThinkingLevel } from "@google/genai";
 import type { ScrapedData } from "./scraper";
 import type { PageSpeedResult } from "./pagespeed";
 
-const DEFAULT_MODEL = "gemini-3.8-flash";
-const GEMINI_TIMEOUT_MS = 120000;
+const DEFAULT_MODEL_CHAIN = [
+  "gemini-3.8-flash",
+  "gemini-4-hydrogen",
+  "gemini-3.5-flash-lite",
+];
+const PER_MODEL_TIMEOUT_MS = 40000;
+
+function isRetryableGeminiError(error: unknown): boolean {
+  const err = error as { status?: number; message?: string };
+  const msg = (err?.message || "").toLowerCase();
+  if (err?.status === 401 || err?.status === 403 || msg.includes("api_key_invalid") || msg.includes("unauthenticated")) {
+    return false;
+  }
+  return (
+    err?.status === 429 ||
+    err?.status === 500 ||
+    err?.status === 503 ||
+    err?.status === 504 ||
+    msg.includes("503") ||
+    msg.includes("429") ||
+    msg.includes("unavailable") ||
+    msg.includes("high demand") ||
+    msg.includes("overloaded") ||
+    msg.includes("resource_exhausted") ||
+    msg.includes("timed out")
+  );
+}
 
 function resolveThinkingLevel(value?: string): ThinkingLevel {
   switch (value?.trim().toUpperCase()) {
@@ -73,7 +98,10 @@ export async function analyzeStore(scraped: ScrapedData, speed: PageSpeedResult)
       apiVersion: process.env.GEMINI_API_VERSION?.trim() || "v1beta",
     },
   });
-  const modelName = process.env.GEMINI_MODEL?.trim() || DEFAULT_MODEL;
+  const configuredModel = process.env.GEMINI_MODEL?.trim();
+  const modelChain = configuredModel
+    ? [configuredModel, ...DEFAULT_MODEL_CHAIN.filter((m) => m !== configuredModel)]
+    : DEFAULT_MODEL_CHAIN;
   const thinkingLevel = resolveThinkingLevel(process.env.GEMINI_THINKING_LEVEL);
 
   const metaDetail = scraped.metaDescription
@@ -391,32 +419,52 @@ Produce a detailed, crisp professional audit (keep each detail/impact/fix concis
   "competitiveGaps": "<2-3 sentences. What are their top competitors in this space almost certainly doing that this store isn't? Make it specific to their niche/product category.>"
 }`;
 
-  let timeoutId: ReturnType<typeof setTimeout> | undefined;
-  const timeoutPromise = new Promise<never>((_, reject) => {
-    timeoutId = setTimeout(
-      () => reject(new Error(`Gemini (${modelName}) timed out after ${GEMINI_TIMEOUT_MS / 1000}s.`)),
-      GEMINI_TIMEOUT_MS
-    );
-  });
+  let response: { text?: string } | undefined;
+  let lastError: unknown;
 
-  let response;
-  try {
-    response = await Promise.race([
-      ai.models.generateContent({
-        model: modelName,
-        contents: prompt,
-        config: {
-          responseMimeType: "application/json",
-          maxOutputTokens: 16384,
-          thinkingConfig: {
-            thinkingLevel,
+  for (let i = 0; i < modelChain.length; i++) {
+    const modelName = modelChain[i];
+    const supportsThinking = modelName !== "gemini-3.5-flash-lite";
+    let timeoutId: ReturnType<typeof setTimeout> | undefined;
+    const timeoutPromise = new Promise<never>((_, reject) => {
+      timeoutId = setTimeout(
+        () => reject(new Error(`Gemini (${modelName}) timed out after ${PER_MODEL_TIMEOUT_MS / 1000}s.`)),
+        PER_MODEL_TIMEOUT_MS
+      );
+    });
+
+    try {
+      console.info(`Trying Gemini model: ${modelName}`);
+      response = await Promise.race([
+        ai.models.generateContent({
+          model: modelName,
+          contents: prompt,
+          config: {
+            responseMimeType: "application/json",
+            maxOutputTokens: 16384,
+            ...(supportsThinking ? { thinkingConfig: { thinkingLevel } } : {}),
           },
-        },
-      }),
-      timeoutPromise,
-    ]);
-  } finally {
-    if (timeoutId) clearTimeout(timeoutId);
+        }),
+        timeoutPromise,
+      ]);
+      console.info(`Gemini succeeded with model: ${modelName}`);
+      lastError = undefined;
+      break;
+    } catch (err) {
+      lastError = err;
+      console.warn(`Gemini model ${modelName} failed:`, err instanceof Error ? err.message.slice(0, 160) : err);
+      const hasNext = i < modelChain.length - 1;
+      if (!hasNext || !isRetryableGeminiError(err)) {
+        throw err;
+      }
+      await new Promise((r) => setTimeout(r, 800));
+    } finally {
+      if (timeoutId) clearTimeout(timeoutId);
+    }
+  }
+
+  if (!response) {
+    throw lastError instanceof Error ? lastError : new Error("All Gemini models failed.");
   }
 
   const raw = response.text?.trim();
