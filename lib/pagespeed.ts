@@ -10,13 +10,13 @@ export interface PageSpeedResult {
 export async function getPageSpeed(url: string): Promise<PageSpeedResult> {
   try {
     const apiUrl = `https://www.googleapis.com/pagespeedonline/v5/runPagespeed?url=${encodeURIComponent(url)}&strategy=mobile&category=PERFORMANCE`;
-    const res = await fetch(apiUrl, { signal: AbortSignal.timeout(25000) });
+    const res = await fetch(apiUrl, { signal: AbortSignal.timeout(18000) });
     if (!res.ok) throw new Error("PageSpeed API failed");
     const data = await res.json();
 
     const audits = data.lighthouseResult?.audits;
     const score = Math.round((data.lighthouseResult?.categories?.performance?.score || 0) * 100);
-    const fmt = (a: any) => a?.displayValue || "N/A";
+    const fmt = (a?: { displayValue?: string }) => a?.displayValue || "N/A";
 
     const oppKeys = ["render-blocking-resources","unused-css-rules","unused-javascript","uses-optimized-images","uses-webp-images"];
     const opportunities = oppKeys

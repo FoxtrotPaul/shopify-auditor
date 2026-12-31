@@ -1,6 +1,24 @@
-import { GoogleGenerativeAI } from "@google/generative-ai";
+import { GoogleGenAI, ThinkingLevel } from "@google/genai";
 import type { ScrapedData } from "./scraper";
 import type { PageSpeedResult } from "./pagespeed";
+
+const DEFAULT_MODEL = "gemini-4-hydrogen";
+
+function resolveThinkingLevel(value?: string): ThinkingLevel {
+  switch (value?.trim().toUpperCase()) {
+    case "HIGH":
+      return ThinkingLevel.HIGH;
+    case "MEDIUM":
+      return ThinkingLevel.MEDIUM;
+    case "LOW":
+    default:
+      return ThinkingLevel.LOW;
+  }
+}
+
+function escapeJsonText(value: string): string {
+  return JSON.stringify(value).slice(1, -1);
+}
 
 export interface AuditIssue {
   label: string;
@@ -43,8 +61,34 @@ export interface AuditResult {
 }
 
 export async function analyzeStore(scraped: ScrapedData, speed: PageSpeedResult): Promise<AuditResult> {
-  const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY!);
-  const model = genAI.getGenerativeModel({ model: "gemini-3.6-flash" });
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) {
+    throw new Error("GEMINI_API_KEY is not configured.");
+  }
+
+  const ai = new GoogleGenAI({ apiKey });
+  const modelName = process.env.GEMINI_MODEL?.trim() || DEFAULT_MODEL;
+  const thinkingLevel = resolveThinkingLevel(process.env.GEMINI_THINKING_LEVEL);
+
+  const metaDetail = scraped.metaDescription
+    ? `Current meta description is ${scraped.metaDescription.length} characters: ${scraped.metaDescription.slice(0, 80)}...`
+    : "No meta description found";
+  const pageSpeedDetail =
+    speed.performanceScore < 0
+      ? "Could not retrieve PageSpeed data"
+      : `Mobile score: ${speed.performanceScore}/100. LCP: ${speed.lcp}, FCP: ${speed.fcp}, CLS: ${speed.cls}`;
+  const pageSpeedFix =
+    speed.opportunities.length > 0
+      ? `Priority fixes: ${speed.opportunities.join(", ")}. Use Shopify's built-in image compression and remove unused apps.`
+      : "Optimize images, remove unused apps, use a performance-focused theme.";
+  const navDetail = `Navigation links found: ${scraped.navLinks.slice(0, 6).join(", ") || "minimal navigation detected"}`;
+  const socialDetail = scraped.hasSocialLinks
+    ? `Social links found: ${scraped.socialLinks.slice(0, 4).join(", ")}`
+    : "No social media links found in page footer or header";
+  const mobileDetail =
+    speed.performanceScore < 0
+      ? "Mobile performance data unavailable"
+      : `Mobile PageSpeed score: ${speed.performanceScore}/100. Over 70% of Shopify traffic is mobile.`;
 
   const prompt = `You are a senior Shopify CRO consultant with 10 years experience auditing e-commerce stores. You have been hired to produce a detailed, professional audit report for a prospective client.
 
@@ -79,7 +123,7 @@ PageSpeed opportunities: ${speed.opportunities.join(", ") || "none flagged"}
 Produce a detailed professional audit. Return ONLY a JSON object starting with { — no markdown, no backticks, no explanation before or after:
 
 {
-  "storeName": "${scraped.storeName}",
+  "storeName": ${JSON.stringify(scraped.storeName)},
   "overallScore": <weighted average: storeHealth 25% + productCatalog 25% + marketingGaps 25% + conversionAnalysis 25%>,
   "executiveSummary": "<3-4 sentences. Specific to this store. Mention their strongest area, their biggest gap, and the single most important thing they should fix first. Be direct and professional — like you are briefing a client.>",
 
@@ -122,7 +166,7 @@ Produce a detailed professional audit. Return ONLY a JSON object starting with {
         "label": "Meta Description & SEO",
         "status": "${!scraped.metaDescription ? "fail" : scraped.metaDescription.length < 100 ? "warn" : "pass"}",
         "priority": "${!scraped.metaDescription ? "high" : scraped.metaDescription.length < 100 ? "medium" : "low"}",
-        "detail": "${scraped.metaDescription ? "Current meta description is " + scraped.metaDescription.length + " characters: " + scraped.metaDescription.slice(0,80) + "..." : "No meta description found"}",
+        "detail": "${escapeJsonText(metaDetail)}",
         "impact": "<SEO click-through rate impact — meta descriptions directly affect organic traffic>",
         "fix": "<specific fix with character count guidance and example>"
       },
@@ -130,9 +174,9 @@ Produce a detailed professional audit. Return ONLY a JSON object starting with {
         "label": "Page Speed (Mobile)",
         "status": "${speed.performanceScore < 0 ? "warn" : speed.performanceScore >= 70 ? "pass" : speed.performanceScore >= 50 ? "warn" : "fail"}",
         "priority": "${speed.performanceScore < 0 ? "medium" : speed.performanceScore >= 70 ? "low" : speed.performanceScore >= 50 ? "medium" : "high"}",
-        "detail": "${speed.performanceScore < 0 ? "Could not retrieve PageSpeed data" : "Mobile score: " + speed.performanceScore + "/100. LCP: " + speed.lcp + ", FCP: " + speed.fcp + ", CLS: " + speed.cls}",
+        "detail": "${escapeJsonText(pageSpeedDetail)}",
         "impact": "<conversion impact — every 1 second delay reduces conversions by 7%. Mention their specific LCP vs the 2.5s recommended threshold>",
-        "fix": "${speed.opportunities.length > 0 ? "Priority fixes: " + speed.opportunities.join(", ") + ". Use Shopify's built-in image compression and remove unused apps." : "Optimize images, remove unused apps, use a performance-focused theme."}"
+        "fix": "${escapeJsonText(pageSpeedFix)}"
       },
       {
         "label": "Blog / Content Marketing",
@@ -184,7 +228,7 @@ Produce a detailed professional audit. Return ONLY a JSON object starting with {
         "label": "Navigation & Site Structure",
         "status": "warn",
         "priority": "medium",
-        "detail": "Navigation links found: ${scraped.navLinks.slice(0,6).join(", ") || "minimal navigation detected"}. <assess whether this is sufficient for the store type>",
+        "detail": "${escapeJsonText(navDetail)}. <assess whether this is sufficient for the store type>",
         "impact": "<UX and conversion impact of clear navigation>",
         "fix": "<specific navigation improvements based on what's missing>"
       },
@@ -246,7 +290,7 @@ Produce a detailed professional audit. Return ONLY a JSON object starting with {
         "label": "Social Media Integration",
         "status": "${scraped.hasSocialLinks ? "pass" : "warn"}",
         "priority": "${scraped.hasSocialLinks ? "low" : "medium"}",
-        "detail": "${scraped.hasSocialLinks ? "Social links found: " + scraped.socialLinks.slice(0,4).join(", ") : "No social media links found in page footer or header"}",
+        "detail": "${escapeJsonText(socialDetail)}",
         "impact": "<brand credibility and remarketing impact>",
         "fix": "<specific social strategy recommendation based on store niche>"
       }
@@ -276,7 +320,7 @@ Produce a detailed professional audit. Return ONLY a JSON object starting with {
         "label": "Mobile Experience",
         "status": "${speed.performanceScore < 0 ? "warn" : speed.performanceScore >= 60 ? "pass" : "fail"}",
         "priority": "${speed.performanceScore >= 60 ? "low" : "high"}",
-        "detail": "${speed.performanceScore < 0 ? "Mobile performance data unavailable" : "Mobile PageSpeed score: " + speed.performanceScore + "/100. Over 70% of Shopify traffic is mobile."}",
+        "detail": "${escapeJsonText(mobileDetail)}",
         "impact": "<mobile conversion impact — mobile converts at 64% lower rate than desktop when the experience is poor>",
         "fix": "<specific mobile optimization steps based on their speed data>"
       },
@@ -341,14 +385,50 @@ Produce a detailed professional audit. Return ONLY a JSON object starting with {
   "competitiveGaps": "<2-3 sentences. What are their top competitors in this space almost certainly doing that this store isn't? Make it specific to their niche/product category.>"
 }`;
 
-  const result = await model.generateContent(prompt);
-  const raw = result.response.text();
+  const response = await ai.models.generateContent({
+    model: modelName,
+    contents: prompt,
+    config: {
+      responseMimeType: "application/json",
+      thinkingConfig: {
+        thinkingLevel,
+      },
+    },
+  });
+
+  const raw = response.text?.trim();
+  if (!raw) throw new Error("Gemini returned an empty response.");
+
   const start = raw.indexOf("{");
   const end = raw.lastIndexOf("}");
-  if (start === -1 || end === -1) throw new Error("No JSON returned: " + raw.slice(0, 200));
+  if (start === -1 || end === -1) {
+    console.error("Gemini non-JSON response:", raw.slice(0, 300));
+    throw new Error("Gemini returned an invalid JSON response.");
+  }
 
-  const parsed = JSON.parse(raw.slice(start, end + 1)) as AuditResult;
+  let parsed: AuditResult;
+  try {
+    parsed = JSON.parse(raw.slice(start, end + 1)) as AuditResult;
+  } catch (err) {
+    console.error("Failed to parse Gemini JSON:", err);
+    throw new Error("Gemini returned malformed JSON.");
+  }
+
+  const categoryScores = [
+    parsed.storeHealth?.score,
+    parsed.productCatalog?.score,
+    parsed.marketingGaps?.score,
+    parsed.conversionAnalysis?.score,
+  ];
+  if (categoryScores.some((s) => typeof s !== "number" || Number.isNaN(s))) {
+    throw new Error("Gemini returned an incomplete audit report.");
+  }
+
+  parsed.storeName = parsed.storeName || scraped.storeName;
   parsed.storeUrl = scraped.url;
+  parsed.overallScore = Math.round(
+    (categoryScores as number[]).reduce((sum, s) => sum + s, 0) / categoryScores.length
+  );
   parsed.performanceScore = speed.performanceScore;
   parsed.performanceDetails = { fcp: speed.fcp, lcp: speed.lcp, cls: speed.cls, tbt: speed.tbt };
   parsed.generatedAt = new Date().toISOString();

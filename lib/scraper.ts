@@ -27,10 +27,40 @@ export interface ScrapedData {
   isShopify: boolean;
 }
 
+function assertSafePublicUrl(rawUrl: string): URL {
+  let parsed: URL;
+  try {
+    parsed = new URL(rawUrl);
+  } catch {
+    throw new Error("Invalid store URL.");
+  }
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+    throw new Error("Only http:// and https:// URLs are supported.");
+  }
+  const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  if (
+    host === "localhost" ||
+    host === "0.0.0.0" ||
+    host === "::1" ||
+    host.endsWith(".local") ||
+    host.endsWith(".internal") ||
+    /^127\./.test(host) ||
+    /^10\./.test(host) ||
+    /^192\.168\./.test(host) ||
+    /^169\.254\./.test(host) ||
+    /^172\.(1[6-9]|2\d|3[0-1])\./.test(host) ||
+    /^0\./.test(host)
+  ) {
+    throw new Error("Private or local URLs are not allowed.");
+  }
+  return parsed;
+}
+
 export async function scrapeStore(storeUrl: string): Promise<ScrapedData> {
   let url = storeUrl.trim();
-  if (!url.startsWith("http")) url = "https://" + url;
+  if (!/^https?:\/\//i.test(url)) url = "https://" + url;
   url = url.replace(/\/$/, "");
+  assertSafePublicUrl(url);
 
   const headers = {
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
@@ -40,6 +70,9 @@ export async function scrapeStore(storeUrl: string): Promise<ScrapedData> {
 
   const res = await fetch(url, { headers, redirect: "follow", signal: AbortSignal.timeout(15000) });
   if (!res.ok) throw new Error(`Store returned HTTP ${res.status}. Try the direct myshopify.com URL.`);
+  const finalUrl = (res.url || url).replace(/\/$/, "");
+  const finalParsed = assertSafePublicUrl(finalUrl);
+  const hostname = finalParsed.hostname.toLowerCase();
   const html = await res.text();
   const $ = cheerio.load(html);
 
@@ -51,15 +84,15 @@ export async function scrapeStore(storeUrl: string): Promise<ScrapedData> {
   const socialLinks = allLinks.filter(l => socialPlatforms.some(s => l.includes(s)));
 
   return {
-    url,
-    storeName: $("title").text().split("|")[0].split("–")[0].split("-")[0].trim() || new URL(url).hostname.replace("www.", ""),
+    url: finalUrl,
+    storeName: $("title").text().split("|")[0].split("–")[0].split("-")[0].trim() || hostname.replace(/^www\./, ""),
     title: $("title").text().trim(),
     metaDescription: $("meta[name='description']").attr("content") || "",
     hasPrivacyPolicy: linkText.includes("privacy"),
     hasRefundPolicy: linkText.includes("refund") || linkText.includes("return-policy"),
     hasAboutPage: linkText.includes("/about") || linkText.includes("about-us"),
     hasContactPage: linkText.includes("/contact") || linkText.includes("contact-us"),
-    hasCustomDomain: !url.includes("myshopify.com"),
+    hasCustomDomain: hostname !== "myshopify.com" && !hostname.endsWith(".myshopify.com"),
     hasFavicon: $("link[rel*='icon']").length > 0,
     hasBlog: linkText.includes("/blog") || linkText.includes("/journal"),
     hasFacebookPixel: fullText.includes("fbq(") || fullText.includes("facebook.net/en_us/fbevents"),

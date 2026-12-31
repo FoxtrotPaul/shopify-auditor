@@ -159,6 +159,15 @@ function OpportunityCard({ opp, index }: { opp: Opportunity; index: number }) {
   );
 }
 
+function escapeHtml(value: string): string {
+  return String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
 function downloadPDF(result: AuditResult) {
   const date = new Date(result.generatedAt).toLocaleDateString("en-GB");
   const se: Record<string,string> = { pass:"✅", warn:"⚠️", fail:"❌" };
@@ -168,12 +177,12 @@ function downloadPDF(result: AuditResult) {
 
   const ri=(issues:AuditIssue[])=>issues.map(i=>`
     <tr>
-      <td style="padding:8px 10px;border-bottom:1px solid #e2e8f0;font-size:12px;vertical-align:top;">${se[i.status]||"⚠️"} <strong>${i.label}</strong><br><span style="color:#64748b;font-size:11px;">${pe[i.priority]||""}</span></td>
-      <td style="padding:8px 10px;border-bottom:1px solid #e2e8f0;font-size:12px;color:#374151;">${i.detail}</td>
-      <td style="padding:8px 10px;border-bottom:1px solid #e2e8f0;font-size:12px;color:#64748b;">${i.fix}</td>
+      <td style="padding:8px 10px;border-bottom:1px solid #e2e8f0;font-size:12px;vertical-align:top;">${se[i.status]||"⚠️"} <strong>${escapeHtml(i.label)}</strong><br><span style="color:#64748b;font-size:11px;">${pe[i.priority]||""}</span></td>
+      <td style="padding:8px 10px;border-bottom:1px solid #e2e8f0;font-size:12px;color:#374151;">${escapeHtml(i.detail)}</td>
+      <td style="padding:8px 10px;border-bottom:1px solid #e2e8f0;font-size:12px;color:#64748b;">${escapeHtml(i.fix)}</td>
     </tr>`).join("");
 
-  const html=`<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Audit — ${result.storeName}</title>
+  const html=`<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Audit — ${escapeHtml(result.storeName)}</title>
 <style>*{margin:0;padding:0;box-sizing:border-box}body{font-family:-apple-system,sans-serif;color:#1e293b;padding:36px;font-size:13px}
 h1{font-size:22px;font-weight:800;margin-bottom:2px}h2{font-size:14px;font-weight:700;margin:0}
 .sub{color:#64748b;font-size:12px;margin-bottom:20px}
@@ -194,7 +203,7 @@ table{width:100%;border-collapse:collapse}th{text-align:left;font-size:10px;text
 .gap{background:#fef9c3;border-left:3px solid #f59e0b;padding:12px;border-radius:0 8px 8px 0;font-size:12px;line-height:1.6;color:#713f12}
 @media print{body{padding:20px}}</style></head><body>
 <h1>Shopify Store Audit Report</h1>
-<div class="sub">Store: ${result.storeUrl} &nbsp;·&nbsp; Date: ${date} &nbsp;·&nbsp; By Make It Convert</div>
+<div class="sub">Store: ${escapeHtml(result.storeUrl)} &nbsp;·&nbsp; Date: ${escapeHtml(date)} &nbsp;·&nbsp; By Make It Convert</div>
 <div class="scores">
 <div class="sb" style="border-color:${sc(result.overallScore)}"><div class="sn" style="color:${sc(result.overallScore)}">${result.overallScore}</div><div class="sg" style="color:${sc(result.overallScore)}">${gr(result.overallScore)}</div><div class="sl">Overall</div></div>
 <div class="sb" style="border-color:#3b82f6"><div class="sn" style="color:#3b82f6">${result.storeHealth.score}</div><div class="sg" style="color:#3b82f6">${gr(result.storeHealth.score)}</div><div class="sl">🏪 Health</div></div>
@@ -203,22 +212,24 @@ table{width:100%;border-collapse:collapse}th{text-align:left;font-size:10px;text
 <div class="sb" style="border-color:#10b981"><div class="sn" style="color:#10b981">${result.conversionAnalysis.score}</div><div class="sg" style="color:#10b981">${gr(result.conversionAnalysis.score)}</div><div class="sl">💰 CRO</div></div>
 ${result.performanceScore>=0?`<div class="sb" style="border-color:${sc(result.performanceScore)}"><div class="sn" style="color:${sc(result.performanceScore)}">${result.performanceScore}</div><div class="sg" style="color:${sc(result.performanceScore)}">${gr(result.performanceScore)}</div><div class="sl">⚡ Speed</div></div>`:""}
 </div>
-<div class="sec"><div class="st">Executive Summary</div><div class="summary">${result.executiveSummary}</div></div>
-${result.performanceScore>=0?`<div class="sec"><div class="st">⚡ Page Speed (Mobile)</div><div class="perf"><div class="pbox"><div class="pval">${result.performanceDetails.fcp}</div><div class="plbl">First Paint</div></div><div class="pbox"><div class="pval">${result.performanceDetails.lcp}</div><div class="plbl">Largest Paint</div></div><div class="pbox"><div class="pval">${result.performanceDetails.cls}</div><div class="plbl">Layout Shift</div></div><div class="pbox"><div class="pval">${result.performanceDetails.tbt}</div><div class="plbl">Blocking Time</div></div></div></div>`:""}
+<div class="sec"><div class="st">Executive Summary</div><div class="summary">${escapeHtml(result.executiveSummary)}</div></div>
+${result.performanceScore>=0?`<div class="sec"><div class="st">⚡ Page Speed (Mobile)</div><div class="perf"><div class="pbox"><div class="pval">${escapeHtml(result.performanceDetails.fcp)}</div><div class="plbl">First Paint</div></div><div class="pbox"><div class="pval">${escapeHtml(result.performanceDetails.lcp)}</div><div class="plbl">Largest Paint</div></div><div class="pbox"><div class="pval">${escapeHtml(result.performanceDetails.cls)}</div><div class="plbl">Layout Shift</div></div><div class="pbox"><div class="pval">${escapeHtml(result.performanceDetails.tbt)}</div><div class="plbl">Blocking Time</div></div></div></div>`:""}
 <div class="sec"><div class="st">🏪 Store Health</div><table><tr><th>Issue</th><th>Finding</th><th>Fix</th></tr>${ri(result.storeHealth.issues)}</table></div>
 <div class="sec"><div class="st">📦 Product Catalog</div><table><tr><th>Issue</th><th>Finding</th><th>Fix</th></tr>${ri(result.productCatalog.issues)}</table></div>
 <div class="sec"><div class="st">📣 Marketing Gaps</div><table><tr><th>Issue</th><th>Finding</th><th>Fix</th></tr>${ri(result.marketingGaps.issues)}</table></div>
 <div class="sec"><div class="st">💰 Conversion Analysis</div><table><tr><th>Issue</th><th>Finding</th><th>Fix</th></tr>${ri(result.conversionAnalysis.issues)}</table></div>
-<div class="sec"><div class="st">🎯 Top Opportunities</div>${result.topOpportunities.map((o,i)=>`<div class="opp"><div class="on">${i+1}</div><div><strong>${o.title}</strong> <span class="pill" style="background:#fee2e2;color:#ef4444">${o.priority}</span><span class="pill" style="background:#e0f2fe;color:#0284c7">${o.effort} Effort</span><br><span style="color:#64748b;font-size:12px;">${o.impact}</span><br><span style="color:#94a3b8;font-size:11px;">Tool: ${o.tool}</span></div></div>`).join("")}</div>
-<div class="sec"><div class="st">🏆 Competitive Gaps</div><div class="gap">${result.competitiveGaps}</div></div>
-<div class="sec"><div class="st">💬 Outreach Angle</div><div class="pitch">${result.prospectingAngle}</div>
-<ul style="margin:8px 0 0 16px;">${result.pitchPoints?.map(p=>`<li style="font-size:12px;color:#475569;margin-bottom:4px;line-height:1.5">${p}</li>`).join("")||""}</ul></div>
+<div class="sec"><div class="st">🎯 Top Opportunities</div>${result.topOpportunities.map((o,i)=>`<div class="opp"><div class="on">${i+1}</div><div><strong>${escapeHtml(o.title)}</strong> <span class="pill" style="background:#fee2e2;color:#ef4444">${escapeHtml(o.priority)}</span><span class="pill" style="background:#e0f2fe;color:#0284c7">${escapeHtml(o.effort)} Effort</span><br><span style="color:#64748b;font-size:12px;">${escapeHtml(o.impact)}</span><br><span style="color:#94a3b8;font-size:11px;">Tool: ${escapeHtml(o.tool)}</span></div></div>`).join("")}</div>
+<div class="sec"><div class="st">🏆 Competitive Gaps</div><div class="gap">${escapeHtml(result.competitiveGaps)}</div></div>
+<div class="sec"><div class="st">💬 Outreach Angle</div><div class="pitch">${escapeHtml(result.prospectingAngle)}</div>
+<ul style="margin:8px 0 0 16px;">${result.pitchPoints?.map(p=>`<li style="font-size:12px;color:#475569;margin-bottom:4px;line-height:1.5">${escapeHtml(p)}</li>`).join("")||""}</ul></div>
 <div class="footer"><span>makeitconvertpaul@gmail.com &nbsp;·&nbsp; makeitconvertpaul.netlify.app</span><span>Make It Convert © ${new Date().getFullYear()}</span></div>
 </body></html>`;
 
   const blob=new Blob([html],{type:"text/html"});
-  const win=window.open(URL.createObjectURL(blob),"_blank");
+  const blobUrl=URL.createObjectURL(blob);
+  const win=window.open(blobUrl,"_blank");
   if(win) setTimeout(()=>{win.focus();win.print();},600);
+  setTimeout(()=>URL.revokeObjectURL(blobUrl),60000);
 }
 
 export default function Home() {
@@ -242,7 +253,7 @@ export default function Home() {
       clearInterval(iv);
       if(!res.ok||data.error) throw new Error(data.error||`Error ${res.status}`);
       setResult(data.data);
-    } catch(e:any) { clearInterval(iv); setError(e.message); }
+    } catch(e: unknown) { clearInterval(iv); setError(e instanceof Error ? e.message : "Audit failed"); }
     finally { setLoading(false); setStep(""); }
   };
 
