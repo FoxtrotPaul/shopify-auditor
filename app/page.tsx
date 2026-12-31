@@ -249,9 +249,14 @@ export default function Home() {
     const iv=setInterval(()=>{si=Math.min(si+1,steps.length-1);setStep(steps[si]);},4000);
     try {
       const res=await fetch("/api/audit",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({url:trimmed})});
-      const data=await res.json();
+      const text=await res.text();
+      let data: { error?: string; data?: AuditResult } | null = null;
+      try { data = JSON.parse(text); } catch { /* non-JSON response such as Vercel 504 */ }
       clearInterval(iv);
-      if(!res.ok||data.error) throw new Error(data.error||`Error ${res.status}`);
+      if(!res.ok||data?.error||!data?.data) {
+        if (res.status === 504) throw new Error("The audit timed out on the server (HTTP 504). Please try again.");
+        throw new Error(data?.error||`Server error (HTTP ${res.status})`);
+      }
       setResult(data.data);
     } catch(e: unknown) { clearInterval(iv); setError(e instanceof Error ? e.message : "Audit failed"); }
     finally { setLoading(false); setStep(""); }
@@ -302,8 +307,10 @@ export default function Home() {
         {/* Error */}
         {error&&(
           <div style={{ background:"#1A0A0A",border:"1px solid #7F1D1D",borderRadius:12,padding:20 }}>
-            <p style={{ color:"#FCA5A5",fontSize:14,margin:"0 0 8px" }}>⚠️ {error}</p>
-            <p style={{ color:"#64748B",fontSize:12,margin:0 }}>Make sure the URL includes https:// — e.g. https://stepssy.com</p>
+            <p style={{ color:"#FCA5A5",fontSize:14,margin:"0 0 8px",wordBreak:"break-word" }}>⚠️ {error}</p>
+            {error.toLowerCase().includes("fetch store") && (
+              <p style={{ color:"#64748B",fontSize:12,margin:0 }}>Make sure the URL is a valid public Shopify store — e.g. https://stepssy.com</p>
+            )}
           </div>
         )}
 

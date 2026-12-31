@@ -125,7 +125,7 @@ Cumulative Layout Shift: ${speed.cls}
 Total Blocking Time: ${speed.tbt}
 PageSpeed opportunities: ${speed.opportunities.join(", ") || "none flagged"}
 
-Produce a detailed professional audit. Return ONLY a JSON object starting with { — no markdown, no backticks, no explanation before or after:
+Produce a detailed, crisp professional audit (keep each detail/impact/fix concise at 1–2 sentences so the report is punchy and actionable). Return ONLY a JSON object starting with { — no markdown, no backticks, no explanation before or after:
 
 {
   "storeName": ${JSON.stringify(scraped.storeName)},
@@ -395,6 +395,7 @@ Produce a detailed professional audit. Return ONLY a JSON object starting with {
     contents: prompt,
     config: {
       responseMimeType: "application/json",
+      maxOutputTokens: 8192,
       thinkingConfig: {
         thinkingLevel,
       },

@@ -56,11 +56,16 @@ function assertSafePublicUrl(rawUrl: string): URL {
   return parsed;
 }
 
-export async function scrapeStore(storeUrl: string): Promise<ScrapedData> {
+export function normalizeAndValidateUrl(storeUrl: string): string {
   let url = storeUrl.trim();
   if (!/^https?:\/\//i.test(url)) url = "https://" + url;
   url = url.replace(/\/$/, "");
   assertSafePublicUrl(url);
+  return url;
+}
+
+export async function scrapeStore(storeUrl: string): Promise<ScrapedData> {
+  const url = normalizeAndValidateUrl(storeUrl);
 
   const headers = {
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
@@ -68,7 +73,7 @@ export async function scrapeStore(storeUrl: string): Promise<ScrapedData> {
     "Accept-Language": "en-US,en;q=0.5",
   };
 
-  const res = await fetch(url, { headers, redirect: "follow", signal: AbortSignal.timeout(15000) });
+  const res = await fetch(url, { headers, redirect: "follow", signal: AbortSignal.timeout(12000) });
   if (!res.ok) throw new Error(`Store returned HTTP ${res.status}. Try the direct myshopify.com URL.`);
   const finalUrl = (res.url || url).replace(/\/$/, "");
   const finalParsed = assertSafePublicUrl(finalUrl);

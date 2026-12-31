@@ -10,7 +10,7 @@ export interface PageSpeedResult {
 export async function getPageSpeed(url: string): Promise<PageSpeedResult> {
   try {
     const apiUrl = `https://www.googleapis.com/pagespeedonline/v5/runPagespeed?url=${encodeURIComponent(url)}&strategy=mobile&category=PERFORMANCE`;
-    const res = await fetch(apiUrl, { signal: AbortSignal.timeout(18000) });
+    const res = await fetch(apiUrl, { signal: AbortSignal.timeout(12000) });
     if (!res.ok) throw new Error("PageSpeed API failed");
     const data = await res.json();
 
