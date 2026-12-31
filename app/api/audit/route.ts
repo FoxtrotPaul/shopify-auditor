@@ -7,22 +7,29 @@ export const maxDuration = 60;
 
 export async function POST(req: NextRequest) {
   try {
-    const { url } = await req.json();
+    const body = await req.json();
+    const url = typeof body?.url === "string" ? body.url.trim() : "";
     if (!url) return NextResponse.json({ error: "URL is required" }, { status: 400 });
 
     let scraped;
     try {
       scraped = await scrapeStore(url);
-    } catch (e: any) {
-      return NextResponse.json({ error: `Could not fetch store: ${e.message}` }, { status: 422 });
+    } catch (e: unknown) {
+      const message = e instanceof Error ? e.message : "Unable to reach store";
+      return NextResponse.json({ error: `Could not fetch store: ${message}` }, { status: 422 });
     }
 
     const speed = await getPageSpeed(scraped.url);
     const result = await analyzeStore(scraped, speed);
 
     return NextResponse.json({ success: true, data: result });
-  } catch (e: any) {
+  } catch (e: unknown) {
     console.error("Audit error:", e);
-    return NextResponse.json({ error: e.message || "Audit failed" }, { status: 500 });
+    const message = e instanceof Error ? e.message : "";
+    const isConfigError = message.includes("GEMINI_API_KEY");
+    return NextResponse.json(
+      { error: isConfigError ? "Server is missing Gemini API configuration." : "Audit failed. Please try again." },
+      { status: 500 }
+    );
   }
 }
