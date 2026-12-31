@@ -248,7 +248,7 @@ export default function Home() {
     let si=0; setStep(steps[0]);
     const iv=setInterval(()=>{si=Math.min(si+1,steps.length-1);setStep(steps[si]);},4000);
     try {
-      const res=await fetch("/api/audit",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({url:trimmed}),signal:AbortSignal.timeout(55000)});
+      const res=await fetch("/api/audit",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({url:trimmed}),signal:AbortSignal.timeout(150000)});
       const text=await res.text();
       let data: { error?: string; data?: AuditResult } | null = null;
       try { data = JSON.parse(text); } catch { /* non-JSON response such as Vercel 504 */ }
@@ -261,7 +261,7 @@ export default function Home() {
     } catch(e: unknown) {
       clearInterval(iv);
       if (e instanceof Error && (e.name === "TimeoutError" || e.name === "AbortError")) {
-        setError("The audit timed out after 55 seconds. Please try again.");
+        setError("The audit timed out after 150 seconds. Please try again.");
       } else {
         setError(e instanceof Error ? e.message : "Audit failed");
       }
@@ -307,7 +307,7 @@ export default function Home() {
           <div style={{ background:"#0F172A",border:"1px solid #1E293B",borderRadius:12,padding:32,textAlign:"center" }}>
             <div style={{ width:44,height:44,borderRadius:"50%",border:"3px solid #1E293B",borderTopColor:"#3B82F6",margin:"0 auto 16px",animation:"spin 0.8s linear infinite" }}/>
             <p style={{ color:"#64748B",fontSize:13,margin:"0 0 6px" }}>{step}</p>
-            <p style={{ color:"#334155",fontSize:11,margin:0 }}>30–45 seconds — real data, detailed analysis</p>
+            <p style={{ color:"#334155",fontSize:11,margin:0 }}>20–90 seconds — real data, detailed analysis</p>
           </div>
         )}
 

@@ -3,7 +3,7 @@ import type { ScrapedData } from "./scraper";
 import type { PageSpeedResult } from "./pagespeed";
 
 const DEFAULT_MODEL = "gemini-3.8-flash";
-const GEMINI_TIMEOUT_MS = 38000;
+const GEMINI_TIMEOUT_MS = 120000;
 
 function resolveThinkingLevel(value?: string): ThinkingLevel {
   switch (value?.trim().toUpperCase()) {

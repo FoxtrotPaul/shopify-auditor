@@ -3,7 +3,7 @@ import { normalizeAndValidateUrl, scrapeStore } from "@/lib/scraper";
 import { getPageSpeed } from "@/lib/pagespeed";
 import { analyzeStore } from "@/lib/analyzer";
 
-export const maxDuration = 60;
+export const maxDuration = 180;
 
 export async function POST(req: NextRequest) {
   const startedAt = Date.now();
